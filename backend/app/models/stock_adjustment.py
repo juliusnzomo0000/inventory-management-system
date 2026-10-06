@@ -1,7 +1,14 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Numeric, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -48,4 +55,15 @@ class StockAdjustment(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "quantity > 0",
+            name="ck_stock_adjustment_quantity_positive",
+        ),
+        CheckConstraint(
+            "direction IN ('in', 'out')",
+            name="ck_stock_adjustment_direction_valid",
+        ),
     )
