@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Numeric,
@@ -54,11 +55,13 @@ class Product(Base):
 
     cost_price: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),
+        default=0,
         nullable=False,
     )
 
     selling_price: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),
+        default=0,
         nullable=False,
     )
 
@@ -85,4 +88,19 @@ class Product(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "cost_price >= 0",
+            name="ck_product_cost_price_non_negative",
+        ),
+        CheckConstraint(
+            "selling_price >= 0",
+            name="ck_product_selling_price_non_negative",
+        ),
+        CheckConstraint(
+            "reorder_level >= 0",
+            name="ck_product_reorder_level_non_negative",
+        ),
     )
