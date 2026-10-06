@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import (
@@ -64,8 +64,8 @@ class Product(Base):
 
     reorder_level: Mapped[Decimal] = mapped_column(
         Numeric(18, 3),
-        nullable=False,
         default=0,
+        nullable=False,
     )
 
     is_active: Mapped[bool] = mapped_column(
@@ -76,10 +76,13 @@ class Product(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
 
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
