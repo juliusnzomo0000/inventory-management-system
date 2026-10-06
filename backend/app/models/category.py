@@ -1,6 +1,4 @@
-from datetime import datetime, timezone
-
-from sqlalchemy import BigInteger, Boolean, DateTime, String, Text
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -15,14 +13,13 @@ class Category(Base):
     )
 
     name: Mapped[str] = mapped_column(
-        String(200),
+        String(100),
         unique=True,
         nullable=False,
-        index=True,
     )
 
     description: Mapped[str | None] = mapped_column(
-        Text,
+        String(500),
         nullable=True,
     )
 
@@ -32,15 +29,9 @@ class Category(Base):
         nullable=False,
     )
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        nullable=False,
-    )
-
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        onupdate=lambda: datetime.now(timezone.utc),
-        nullable=False,
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(name)) > 0",
+            name="ck_category_name_not_blank",
+        ),
     )
