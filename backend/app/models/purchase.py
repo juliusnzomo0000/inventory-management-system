@@ -1,7 +1,15 @@
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Numeric, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Numeric,
+    String,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -47,8 +55,8 @@ class Purchase(Base):
 
     total_amount: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),
-        nullable=False,
         default=0,
+        nullable=False,
     )
 
     created_at: Mapped[datetime] = mapped_column(
@@ -62,4 +70,23 @@ class Purchase(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            """
+            status IN (
+                'draft',
+                'pending',
+                'partially_received',
+                'received',
+                'cancelled'
+            )
+            """,
+            name="ck_purchase_status_valid",
+        ),
+        CheckConstraint(
+            "total_amount >= 0",
+            name="ck_purchase_total_amount_non_negative",
+        ),
     )
