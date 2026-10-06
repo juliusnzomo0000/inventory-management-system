@@ -2,52 +2,62 @@ Database Design
 
 1. Purpose
 
-This document defines the database design for the Inventory Management System.
+This document defines the final database architecture for the Inventory Management System MVP.
 
 The database must support:
 
-- User authentication and authorization
-- Roles and permissions
-- Product and category management
+- User authentication
+- Role-based authorization
+- Product management
+- Category management
 - Supplier management
 - Purchase management
 - Stock receiving
 - Sales and stock issues
+- Opening inventory
 - Stock adjustments
 - Inventory transaction history
 - Current stock calculation
 - Low-stock detection
 - Audit logging
 
-The database is designed for a modular monolith using:
+Technology:
 
-- Backend: Python + FastAPI
 - Database: PostgreSQL
+- Backend: Python + FastAPI
 - Frontend: React + TypeScript
 - Infrastructure: Docker + Docker Compose
+- Database migration tool: Alembic
 
-The database design should prioritize:
+The system is designed as a modular monolith.
+
+The database design prioritizes:
 
 1. Data integrity
-2. Historical accuracy
-3. Auditability
-4. Clear relationships
-5. Transaction safety
+2. Inventory accuracy
+3. Historical traceability
+4. Transaction safety
+5. Auditability
 6. Maintainability
 7. Reasonable performance
-8. Future extensibility without premature complexity
+8. Practical implementation speed
+9. Future extensibility without premature complexity
 
-This is an MVP database design. Features explicitly listed as out of scope in the requirements should not be added merely for theoretical flexibility.
+This document defines the database architecture and rules. It does not contain migration SQL or application implementation code.
 
 ---
 
-2. Core Design Principles
+2. Core Database Principle
 
 2.1 Inventory transactions are the source of truth
 
-The system must not treat a manually editable "current_stock" field as the authoritative inventory record.
+The system must not use a manually editable "current_stock" field as the authoritative inventory record.
 
-Inventory movement is recorded in "inventory_transactions".
+All inventory movement is recorded in:
+
+inventory_transactions
+
+Current stock is derived from the transaction ledger.
 
 Conceptually:
 
@@ -55,26 +65,29 @@ Current Stock =
 Opening Balance
 + Stock Received
 + Positive Adjustments
-- Stock Sold/Issued
+- Stock Sold
+- Stock Issued
 - Negative Adjustments
 
 More generally:
 
-Current Stock = SUM(all valid inventory transaction quantity changes)
+Current Stock = SUM(quantity_change)
 
-The inventory transaction ledger provides the historical explanation for why stock changed.
+for all valid inventory transactions belonging to the product.
 
-A cached or derived stock value may be introduced later for performance, but it must not replace the transaction ledger as the authoritative history.
+This means the system can explain how the current stock was produced.
+
+A future cached or derived stock table may be introduced for performance, but it must never replace the inventory ledger as the authoritative historical source.
 
 ---
 
-2.2 Business documents and inventory movements are different concepts
+3. Business Documents vs Inventory Movements
 
-A purchase, sale, or adjustment is a business document or business event.
+A business document describes an operation.
 
-An inventory transaction is the actual stock movement resulting from that event.
+An inventory transaction records the actual movement of stock caused by that operation.
 
-For example:
+Examples:
 
 Purchase
     ↓
@@ -92,134 +105,95 @@ Sale Item
     ↓
 Inventory Transaction (-quantity)
 
-This distinction allows the system to preserve both:
+and:
 
-- what the business transaction was
-- what actually happened to inventory
+Stock Adjustment
+    ↓
+Inventory Transaction (+/-quantity)
 
----
-
-2.3 Historical records should be preserved
-
-Records that affect historical inventory or business reporting should not normally be physically deleted.
-
-Instead:
-
-- products can be deactivated
-- users can be deactivated
-- suppliers can be deactivated
-- categories can be deactivated
-- transactions should normally be cancelled, reversed, or corrected through controlled operations
-
-Historical inventory transactions should be append-only.
-
-If a historical mistake needs correction, the preferred approach is a compensating transaction rather than silently modifying the original movement.
+This separation allows the system to preserve both the business record and the resulting inventory movement.
 
 ---
 
-2.4 Database constraints are part of the business rules
+4. Database Conventions
 
-Important business rules should be enforced at the database level where practical.
-
-Examples:
-
-- SKU must be unique
-- usernames must be unique
-- emails must be unique
-- quantities must be positive where required
-- inventory transaction quantity must not be zero
-- foreign keys must reference existing records
-- purchase received quantity cannot exceed ordered quantity
-- controlled status values must be valid
-- required fields cannot be null
-
-Application-level validation is still required, but important integrity rules should not depend entirely on application code.
-
----
-
-3. Database Conventions
-
-3.1 Primary keys
+4.1 Primary keys
 
 Tables use numeric surrogate primary keys.
 
-The preferred PostgreSQL approach is identity columns, for example conceptually:
+The preferred PostgreSQL implementation is:
 
 BIGINT GENERATED BY DEFAULT AS IDENTITY
 
-Identity columns are preferred over the older "BIGSERIAL" pattern for new schema design.
+Identity columns are preferred over the older "BIGSERIAL" pattern.
 
 ---
 
-3.2 Timestamps
+4.2 Timestamps
 
-Timestamp fields that represent an actual point in time should use:
+Actual points in time use:
 
 TIMESTAMPTZ
 
-This avoids ambiguity caused by server or user time zones.
-
 Typical fields include:
 
-- "created_at"
-- "updated_at"
-- "assigned_at"
-- "received_at"
-- "created_at" on inventory transactions
-- "created_at" on audit logs
+created_at
+updated_at
+assigned_at
 
-Business dates such as an accounting or document date may use "DATE" where an exact time is not required.
+Business dates such as a purchase or sale date may use "DATE" when an exact time is not required.
+
+The application should consistently use timezone-aware timestamps.
 
 ---
 
-3.3 Monetary values
+4.3 Monetary values
 
-Money should use PostgreSQL "NUMERIC", not floating-point types.
+Money uses PostgreSQL "NUMERIC", never floating-point types.
 
-Example:
+Recommended:
 
 NUMERIC(12,2)
 
-or another precision appropriate to the final requirements.
+for prices and monetary amounts.
 
-The system must not use floating-point numbers for financial amounts.
+The MVP supports one configured currency.
 
-Currency is an open design decision for the MVP.
-
-If the first implementation supports only one currency, that currency should be configured explicitly rather than silently assumed throughout the database.
+Multi-currency accounting is outside the MVP scope.
 
 ---
 
-3.4 Quantity values
+4.4 Inventory quantities
 
-The requirements currently assume inventory quantities are normally whole units.
+The inventory system supports fractional quantities.
 
-The initial implementation may therefore use:
-
-BIGINT
-
-for quantities.
-
-However, the design must recognize that some inventory systems require decimal quantities such as:
-
-- kilograms
-- litres
-- metres
-- tonnes
-
-Before final migrations are created, the project must decide whether the MVP supports only discrete units or decimal quantities.
-
-If decimal quantities are required, quantities should instead use an appropriate "NUMERIC" type such as:
+Recommended quantity type:
 
 NUMERIC(18,3)
 
-This decision must be made before implementing the final schema.
+This allows the system to support products measured in:
+
+- units
+- kilograms
+- litres
+- metres
+- other quantities requiring decimals
+
+Examples:
+
+10
+25.500
+12.750
+
+The application must define the appropriate unit for each product.
+
+Quantities that represent a movement must follow the business rules defined below.
 
 ---
 
-4. Core Tables
+5. Core Tables
 
-The main database tables are:
+The MVP contains these main tables:
 
 users
 roles
@@ -242,9 +216,9 @@ audit_logs
 
 ---
 
-5. Users
+6. Users
 
-5.1 "users"
+6.1 "users"
 
 Stores application users.
 
@@ -263,26 +237,25 @@ updated_at
 Constraints
 
 - "id" is the primary key.
-- "username" must be unique.
-- "email" must be unique.
-- "password_hash" must contain a secure password hash, never a plaintext password.
-- "is_active" determines whether the account can be used.
+- "username" is unique.
+- "email" is unique.
+- "password_hash" stores only a secure password hash.
+- Plaintext passwords must never be stored.
+- "is_active" determines whether the account may authenticate.
 - "created_at" is required.
-- "updated_at" is maintained whenever mutable user information changes.
+- "updated_at" changes when mutable user information changes.
 
-Users should normally be deactivated rather than deleted because historical transactions and audit logs may refer to them.
-
-Passwords should be hashed using a modern password-hashing algorithm during implementation.
+Users should normally be deactivated rather than physically deleted because historical transactions and audit records may refer to them.
 
 ---
 
-6. Roles
+7. Roles
 
-6.1 "roles"
+7.1 "roles"
 
 Stores application roles.
 
-Initial roles may include:
+Initial roles:
 
 Administrator
 Inventory Manager
@@ -300,18 +273,20 @@ updated_at
 Constraints
 
 - "id" is the primary key.
-- "name" must be unique.
-- inactive roles should not be assignable to new users.
+- "name" is unique.
+- inactive roles cannot normally be assigned to new users.
 
-The MVP should not introduce a complex permission-management system unless the requirements actually require it.
+The MVP does not require a separate permission table.
 
-Role behavior can initially be defined by application-level authorization rules.
+Role authorization rules can initially be defined in the application layer.
+
+A more granular permission system can be introduced later if real requirements justify it.
 
 ---
 
-7. User Roles
+8. User Roles
 
-7.1 "user_roles"
+8.1 "user_roles"
 
 Associates users with roles.
 
@@ -332,15 +307,13 @@ The combination:
 
 must be unique.
 
-This allows a user to have one or more roles without duplicating role information.
-
-If the application later determines that every user must have exactly one role, this relationship can be simplified during implementation. The current design keeps the model flexible without introducing a full permissions framework.
+The many-to-many structure allows a user to hold more than one role without duplicating role information.
 
 ---
 
-8. Categories
+9. Categories
 
-8.1 "categories"
+9.1 "categories"
 
 Stores product categories.
 
@@ -355,7 +328,8 @@ updated_at
 
 Constraints
 
-- "name" must be unique.
+- "name" is required.
+- "name" should be unique.
 - categories with historical products should normally be deactivated rather than deleted.
 
 Relationship:
@@ -364,11 +338,11 @@ categories 1 ───< products
 
 ---
 
-9. Products
+10. Products
 
-9.1 "products"
+10.1 "products"
 
-Stores inventory items.
+Stores inventory products.
 
 Suggested fields:
 
@@ -387,22 +361,23 @@ updated_at
 
 Constraints
 
-- "sku" must be unique.
+- "sku" is unique.
 - "name" is required.
 - "category_id" references "categories".
 - "unit" is required.
-- monetary fields use "NUMERIC", not floating point.
-- "reorder_level" must not be negative.
-- product quantities must follow the quantity policy chosen for the MVP.
-- inactive products cannot normally be used in new transactions.
+- "cost_price" uses "NUMERIC(12,2)".
+- "selling_price" uses "NUMERIC(12,2)".
+- prices cannot be negative.
+- "reorder_level" cannot be negative.
+- "is_active" determines whether the product can be used in new transactions.
 
-Products should normally be deactivated rather than deleted if they have transaction history.
+Products with historical transaction records should normally be deactivated rather than physically deleted.
 
 ---
 
-10. Suppliers
+11. Suppliers
 
-10.1 "suppliers"
+11.1 "suppliers"
 
 Stores supplier information.
 
@@ -422,20 +397,20 @@ updated_at
 Constraints
 
 - "name" is required.
-- supplier records referenced by historical purchases should normally be preserved.
+- suppliers referenced by historical purchases should normally be preserved.
 - inactive suppliers should not normally be selected for new purchases.
 
 Relationship:
 
 suppliers 1 ───< purchases
 
-Supplier name uniqueness may be enforced for the MVP, but the final schema should not assume that two legally distinct suppliers can never have the same name.
+Supplier name uniqueness may be enforced for the MVP if desired, but the database should not unnecessarily assume that two separate suppliers can never have the same name.
 
 ---
 
-11. Purchases
+12. Purchases
 
-11.1 "purchases"
+12.1 "purchases"
 
 Represents a purchase document from a supplier.
 
@@ -452,7 +427,7 @@ created_by
 created_at
 updated_at
 
-Suggested status values:
+Suggested statuses:
 
 draft
 pending
@@ -462,19 +437,19 @@ cancelled
 
 Constraints
 
-- "purchase_number" must be unique.
+- "purchase_number" is unique.
 - "supplier_id" references "suppliers".
 - "created_by" references "users".
 - status must be one of the permitted values.
-- a cancelled purchase must not create new inventory movements.
+- cancelled purchases cannot create new inventory movements.
 
-A purchase document is not itself an inventory transaction.
+A purchase document does not itself change inventory.
 
 ---
 
-12. Purchase Items
+13. Purchase Items
 
-12.1 "purchase_items"
+13.1 "purchase_items"
 
 Stores products and quantities belonging to a purchase.
 
@@ -499,53 +474,50 @@ Constraints
 - "received_quantity" must not be negative.
 - "received_quantity" must not exceed "ordered_quantity".
 
-Conceptually:
+Relationship:
 
-Purchase
-    ├── Purchase Item
-    ├── Purchase Item
-    └── Purchase Item
+purchase 1 ───< purchase_items
 
 ---
 
-13. Purchase Receiving
+14. Stock Receiving
 
 Receiving stock is an inventory-changing operation.
 
 When stock is received:
 
-1. The application verifies the purchase is eligible for receiving.
-2. The application verifies the quantity does not exceed the remaining quantity.
-3. The purchase item received quantity is updated.
-4. An inventory transaction is created.
-5. Both operations occur inside the same database transaction.
-6. The purchase status is updated according to the resulting received quantities.
+1. The purchase is validated.
+2. The purchase item is validated.
+3. The received quantity is validated.
+4. The affected product is locked for the inventory operation.
+5. The purchase item's "received_quantity" is updated.
+6. An inventory transaction is created.
+7. The purchase status is updated.
+8. An audit event is created.
+9. All required changes are committed atomically.
 
 Example:
 
-Ordered quantity = 100
-Previously received = 40
-New receipt = 20
-Remaining = 40
-Total received = 60
+Ordered quantity: 100
+Previously received: 40
+New receipt: 20
+Total received: 60
+Remaining: 40
 
-The inventory ledger receives:
+Inventory movement:
 
-+20
+quantity_change = +20
+transaction_type = purchase_receipt
 
-The purchase item becomes:
-
-received_quantity = 60
-
-The system must not increase stock without creating the corresponding inventory transaction.
+The system must never increase stock without recording the corresponding inventory transaction.
 
 ---
 
-14. Partial Receiving
+15. Partial Receiving
 
-The MVP may support partial receiving.
+The MVP supports partial receiving.
 
-For example:
+Example:
 
 Purchase Item
 Ordered: 100
@@ -558,19 +530,25 @@ Total received: 100
 
 Each receipt creates its own inventory transaction.
 
-This means one purchase item can legitimately correspond to multiple inventory transactions.
+Therefore:
 
-The inventory transaction ledger therefore preserves the history of each stock receipt.
+One Purchase Item
+        ↓
+Multiple Inventory Transactions
 
-A separate "purchase_receipts" document/table is not required for the initial MVP unless detailed receiving documents become a requirement.
+This preserves the history of each receipt.
+
+A dedicated "purchase_receipts" table is not required for the MVP.
+
+It can be introduced later if the system requires formal receiving documents.
 
 ---
 
-15. Sales
+16. Sales
 
-15.1 "sales"
+16.1 "sales"
 
-Represents a sale or stock-issue document.
+Represents either a sale or a stock issue.
 
 Suggested fields:
 
@@ -585,12 +563,12 @@ created_by
 created_at
 updated_at
 
-Suggested "sale_type" values:
+Sale types
 
 sale
 issue
 
-Suggested status values:
+Statuses
 
 draft
 completed
@@ -598,23 +576,21 @@ cancelled
 
 Important rule
 
-A newly created sale must not automatically reduce inventory.
+Creating a sale does not automatically reduce inventory.
 
-Only a valid transition to:
+Only completion of a valid sale creates the inventory movement.
 
-completed
+A cancelled sale does not create an inventory movement.
 
-creates the corresponding inventory movements.
+A completed sale should not simply be changed back to draft.
 
-A cancelled sale must not create inventory movements.
-
-If a completed sale later needs to be undone, the preferred approach is a controlled reversal/return process rather than silently modifying the original inventory transaction.
+If a completed sale must be undone, a controlled reversal or return workflow should be used.
 
 ---
 
-16. Sale Items
+17. Sale Items
 
-16.1 "sale_items"
+17.1 "sale_items"
 
 Stores products included in a sale or issue.
 
@@ -633,10 +609,10 @@ Constraints
 - "sale_id" references "sales".
 - "product_id" references "products".
 - "quantity" must be greater than zero.
-- "unit_price" must not be negative when provided.
-- products must be active when added to a new transaction.
+- "unit_price", when provided, cannot be negative.
+- products must be active when added to new transactions.
 
-A completed sale item results in a negative inventory transaction.
+A completed sale item creates a negative inventory transaction.
 
 Example:
 
@@ -646,12 +622,13 @@ Quantity: 12
 
 Inventory Transaction:
 quantity_change = -12
+transaction_type = sale
 
 ---
 
-17. Inventory Transactions
+18. Inventory Transactions
 
-17.1 "inventory_transactions"
+18.1 "inventory_transactions"
 
 This is the authoritative inventory ledger.
 
@@ -668,20 +645,20 @@ notes
 created_by
 created_at
 
-The exact source-link implementation should use explicit foreign keys rather than a generic polymorphic:
+The final implementation should use explicit foreign keys for inventory sources rather than a generic:
 
 reference_type
 reference_id
 
-whenever practical.
+relationship.
 
-This gives the database stronger referential integrity.
+This gives PostgreSQL stronger referential integrity.
 
 ---
 
-18. Inventory Transaction Types
+19. Inventory Transaction Types
 
-The initial transaction types should include:
+The MVP supports:
 
 opening_balance
 purchase_receipt
@@ -690,20 +667,22 @@ issue
 adjustment_in
 adjustment_out
 
-Additional types may be introduced later for:
+Future transaction types may include:
 
 return
 sale_reversal
 transfer_in
 transfer_out
 
-but these should not be added until the corresponding business features exist.
+but they should not be implemented until the corresponding business features exist.
+
+Transaction types should be constrained by the database rather than being arbitrary free-text values.
 
 ---
 
-19. Inventory Transaction Quantity
+20. Inventory Transaction Quantity
 
-"quantity_change" is a signed value.
+"quantity_change" is signed.
 
 Positive values increase stock.
 
@@ -711,30 +690,44 @@ Negative values decrease stock.
 
 Examples:
 
-opening_balance     +100
-purchase_receipt     +50
-sale                 -10
-issue                 -5
-adjustment_in         +3
-adjustment_out        -2
+opening_balance    +100
+purchase_receipt   +50
+sale               -10
+issue               -5
+adjustment_in        +3
+adjustment_out       -2
 
-The value must never be zero.
+The quantity change must never be zero.
 
-This makes stock calculation straightforward:
+The sign and transaction type must agree.
 
-SUM(quantity_change)
+For example:
 
-for a product gives its current ledger-derived stock.
+purchase_receipt → positive
+sale             → negative
+issue            → negative
+adjustment_in    → positive
+adjustment_out   → negative
+opening_balance  → positive
+
+These rules should be enforced through application logic and appropriate database constraints.
 
 ---
 
-20. Opening Stock
+21. Opening Inventory
 
-The requirements refer to opening stock, so it must be represented explicitly.
+Opening stock is represented through the inventory ledger.
 
-Opening stock should be recorded as an inventory transaction:
+There is no authoritative:
+
+products.opening_stock
+
+field.
+
+When the system is initialized with existing stock, it creates an inventory transaction:
 
 transaction_type = opening_balance
+quantity_change = +quantity
 
 Example:
 
@@ -745,27 +738,23 @@ Inventory Transaction:
 type = opening_balance
 quantity_change = +50
 
-This preserves the principle that all stock has a traceable source.
+This ensures that all stock has a traceable source.
 
-The system should not introduce a separate mutable:
-
-products.opening_stock
-
-field as an alternative source of truth.
+Opening balances should normally be created during system initialization or a controlled inventory setup process.
 
 ---
 
-21. Inventory Transaction Source Relationships
+22. Inventory Transaction Source Relationships
 
 An inventory transaction may originate from:
 
-- an opening balance
-- a purchase receipt
-- a sale
-- an issue
-- a stock adjustment
+- opening inventory
+- purchase receiving
+- sale
+- stock issue
+- stock adjustment
 
-For normal inventory-changing records, the preferred design is to use explicit foreign keys.
+For normal transactions, explicit foreign keys are used.
 
 Conceptually:
 
@@ -774,36 +763,39 @@ inventory_transactions
     ├── sale_item_id
     └── stock_adjustment_id
 
-Only the appropriate source should be populated for a particular transaction.
+Examples:
 
-For example:
+Purchase receipt
 
-Purchase receipt:
 purchase_item_id = 123
 sale_item_id = NULL
 stock_adjustment_id = NULL
 
-A sale movement would use:
+Sale
 
 purchase_item_id = NULL
 sale_item_id = 456
 stock_adjustment_id = NULL
 
-An adjustment would use:
+Adjustment
 
 purchase_item_id = NULL
 sale_item_id = NULL
 stock_adjustment_id = 789
 
-The final database schema should enforce, as far as practical, that a transaction cannot incorrectly reference multiple incompatible sources.
+Opening balance
 
-Opening balances may have no source document because they represent the initial state of inventory.
+All source-document foreign keys may be null because an opening balance does not originate from a purchase, sale, or adjustment document.
+
+The final schema should enforce that a normal inventory transaction does not incorrectly reference multiple incompatible source documents.
+
+A purchase item may legitimately generate multiple inventory transactions because partial receiving is supported.
 
 ---
 
-22. Stock Adjustments
+23. Stock Adjustments
 
-22.1 "stock_adjustments"
+23.1 "stock_adjustments"
 
 Represents an intentional manual correction to inventory.
 
@@ -819,14 +811,14 @@ notes
 created_by
 created_at
 
-Suggested adjustment types:
+Adjustment types:
 
 increase
 decrease
 
 Constraints
 
-- "adjustment_number" must be unique.
+- "adjustment_number" is unique.
 - "product_id" references "products".
 - "quantity" must be greater than zero.
 - "adjustment_type" must be valid.
@@ -835,13 +827,11 @@ Constraints
 
 ---
 
-23. Adjustment to Inventory Transaction
+24. Adjustment to Inventory Transaction
 
-A stock adjustment is not itself the authoritative stock balance.
+Every completed stock adjustment must create a corresponding inventory transaction.
 
-Every completed adjustment must create a corresponding inventory transaction.
-
-For example:
+Example:
 
 Stock Adjustment
 type = decrease
@@ -854,7 +844,7 @@ Inventory Transaction
 type = adjustment_out
 quantity_change = -5
 
-Similarly:
+An increase:
 
 Stock Adjustment
 type = increase
@@ -866,15 +856,15 @@ Inventory Transaction
 type = adjustment_in
 quantity_change = +3
 
-The adjustment and its inventory transaction must be created atomically.
+The adjustment and inventory transaction must be created atomically.
 
-Ideally, the relationship between a stock adjustment and its inventory transaction should be uniquely identifiable so that an adjustment cannot accidentally generate duplicate inventory movements.
+The final schema should make the relationship between the adjustment and its inventory movement uniquely identifiable so that one adjustment cannot accidentally create duplicate inventory movements.
 
 ---
 
-24. Current Stock
+25. Current Stock
 
-Current stock is derived from the inventory ledger.
+Current stock is derived from the inventory transaction ledger.
 
 Conceptually:
 
@@ -882,7 +872,7 @@ SELECT SUM(quantity_change)
 FROM inventory_transactions
 WHERE product_id = ?
 
-For example:
+Example:
 
 Opening balance       +100
 Purchase receipt       +50
@@ -896,17 +886,33 @@ Therefore:
 
 100 + 50 - 20 - 5 - 10 = 115
 
-There is no authoritative manually edited stock field.
+The inventory ledger remains the authoritative source of truth.
 
 ---
 
-25. Negative Stock
+26. Low Stock
+
+A product is considered low stock when its current stock is at or below its reorder level.
+
+Conceptually:
+
+current_stock <= reorder_level
+
+Current stock is derived from inventory transactions.
+
+"reorder_level" is stored on the product.
+
+The system should not store a separate "is_low_stock" field as authoritative data because it can become stale.
+
+---
+
+27. Negative Stock
 
 The system should normally prevent inventory from becoming negative.
 
-However, this cannot be guaranteed merely by checking the current stock in application code before inserting a transaction.
+A simple application check is not sufficient because concurrent requests can create race conditions.
 
-A race condition could occur:
+Example:
 
 Initial stock = 10
 
@@ -917,25 +923,27 @@ User A issues 8
 User B issues 8
 
 Both checks pass.
-Result would be -6.
 
-Therefore inventory-changing operations must use a database transaction with an appropriate concurrency-control strategy.
+Final stock = -6
+
+The system therefore requires database transaction and concurrency control.
 
 ---
 
-26. Inventory Concurrency Strategy
+28. Inventory Concurrency Strategy
 
-For the MVP, a practical approach is to serialize inventory-changing operations for the affected product.
+For the MVP, inventory-changing operations should serialize access to the affected product.
 
-One possible strategy is:
+A practical PostgreSQL strategy is:
 
 1. Begin database transaction.
-2. Lock the relevant product row using PostgreSQL row-level locking.
-3. Calculate the current ledger-derived stock while the lock is held.
-4. Verify that the requested issue/sale will not create negative stock.
-5. Insert the inventory transaction.
-6. Update any associated business document state.
-7. Commit the database transaction.
+2. Lock the affected product row using row-level locking.
+3. Calculate the current stock while the lock is held.
+4. Validate the requested movement.
+5. Create the inventory transaction.
+6. Update the related business document.
+7. Create the audit event.
+8. Commit.
 
 Conceptually:
 
@@ -945,35 +953,39 @@ Lock product
 
 Calculate current stock
 
-Validate requested movement
+Validate movement
 
 Create inventory transaction
 
-Update related business record
+Update business document
+
+Create audit record
 
 COMMIT
 
+If validation fails:
+
+ROLLBACK
+
 All inventory-changing code paths must follow the same locking discipline.
 
-This prevents two concurrent requests from independently approving movements based on the same old stock value.
-
-The exact implementation belongs in the backend service layer and database transaction logic, not in this design document.
+This prevents concurrent requests from approving movements using stale stock information.
 
 ---
 
-27. Atomicity
+29. Atomicity
 
-Operations that change business records and inventory must be atomic.
+Operations that affect both business records and inventory must be atomic.
 
-For example, completing a sale should conceptually perform:
+Example: completing a sale
 
 BEGIN
 
 Validate sale
 Validate sale items
-Lock relevant products
+Lock affected products
 Check stock
-Create inventory transactions
+Create negative inventory transactions
 Mark sale completed
 Create audit records
 
@@ -991,15 +1003,15 @@ inventory movement = missing
 or:
 
 inventory movement = created
-sale = still incomplete
+sale = incomplete
 
-unless such a state is explicitly supported by the business workflow.
+unless a future workflow explicitly requires such a state.
 
 ---
 
-28. Audit Logs
+30. Audit Logs
 
-28.1 "audit_logs"
+30.1 "audit_logs"
 
 Stores important application events for accountability and traceability.
 
@@ -1015,54 +1027,58 @@ new_value
 details
 created_at
 
-Where:
+The following JSON fields may use PostgreSQL "JSONB":
 
 previous_value
 new_value
 details
 
-may use PostgreSQL "JSONB".
-
-Examples of audit actions:
+Example actions:
 
 CREATE_PRODUCT
 UPDATE_PRODUCT
 DEACTIVATE_PRODUCT
+
 CREATE_PURCHASE
 RECEIVE_STOCK
+
 CREATE_SALE
 COMPLETE_SALE
 CANCEL_SALE
+
 CREATE_ADJUSTMENT
+
 LOGIN
 LOGOUT
 
-The exact event list can evolve during implementation.
+The exact event list may grow during implementation.
 
 ---
 
-29. Audit Log Design
+31. Audit Log Rules
 
-Audit logs are intentionally append-only.
+Audit logs are append-only.
 
-Normal users should not edit or delete audit records.
+Normal users must not edit or delete audit records.
 
-An audit record may reference an entity through:
+Audit records may use:
 
 entity_type
 entity_id
 
+to identify the affected entity.
+
 This is intentionally a polymorphic audit reference.
 
-Unlike normal business relationships, PostgreSQL cannot enforce a conventional foreign key across different entity tables for this pattern.
+Unlike ordinary relationships, PostgreSQL cannot enforce a standard foreign key across multiple possible entity tables.
 
-This is acceptable for audit logging because the audit system must be capable of recording events involving different types of entities.
+This is acceptable for audit logging because the audit system must record events from many different entity types.
 
 Application logic is responsible for creating valid audit records.
 
 ---
 
-30. Relationships
+32. Relationships
 
 The major relationships are:
 
@@ -1110,7 +1126,7 @@ products
 
 ---
 
-31. Cardinality Summary
+33. Cardinality Summary
 
 Relationship| Cardinality
 Category → Products| 1 to many
@@ -1130,11 +1146,9 @@ User ↔ Role| many to many
 
 ---
 
-32. Foreign Key Rules
+34. Foreign Key Rules
 
-Foreign keys should enforce normal relational integrity.
-
-Expected relationships include:
+The final schema should enforce these normal relationships:
 
 products.category_id
     → categories.id
@@ -1189,13 +1203,13 @@ user_roles.role_id
 
 Foreign-key deletion behavior must protect historical data.
 
-For example, a product referenced by historical transactions should not be physically deleted.
+A product referenced by inventory history must not be physically deleted.
 
 ---
 
-33. Deletion Policy
+35. Deletion Policy
 
-The system should distinguish between:
+The system distinguishes between:
 
 deactivation
 
@@ -1203,7 +1217,7 @@ and:
 
 physical deletion
 
-For important master records:
+For important master data:
 
 users
 products
@@ -1211,21 +1225,21 @@ categories
 suppliers
 roles
 
-deactivation should normally be preferred once historical records reference them.
+deactivation should normally be used once historical records reference them.
 
-Historical transactional records should generally not be deleted.
+Transactional records should normally not be physically deleted.
 
-Inventory transactions should be append-only.
+Inventory transactions are append-only.
 
-If a business event must be undone, the system should normally create a compensating transaction or controlled reversal rather than deleting history.
+When a historical operation needs correction, the system should normally create a compensating transaction or controlled reversal rather than deleting history.
 
 ---
 
-34. Status Transitions
+36. Status Transitions
 
-Status values should represent controlled business states.
+36.1 Purchase
 
-Purchase
+Normal lifecycle:
 
 draft
    ↓
@@ -1239,9 +1253,15 @@ A purchase may also transition to:
 
 cancelled
 
-when allowed by the business rules.
+when business rules allow it.
 
-Sale
+The system must not receive stock against a cancelled purchase.
+
+---
+
+36.2 Sale
+
+Normal lifecycle:
 
 draft
    ↓
@@ -1253,25 +1273,24 @@ draft
    ↓
 cancelled
 
-A completed sale should not simply be changed back to draft.
+Only completion creates inventory movements.
 
-If reversal functionality is required later, it should be represented by a controlled reversal or return workflow.
+A completed sale should not simply be changed back to draft.
 
 ---
 
-35. Data Integrity Rules
+37. Data Integrity Rules
 
-The following rules must hold:
+Products
 
-Product
-
-SKU is unique.
+SKU must be unique.
 Product name is required.
 Reorder level cannot be negative.
+Prices cannot be negative.
 
 Quantities
 
-Transaction quantity_change != 0
+Inventory quantity_change != 0
 Ordered quantity > 0
 Received quantity >= 0
 Received quantity <= ordered quantity
@@ -1280,15 +1299,15 @@ Adjustment quantity > 0
 
 Purchases
 
-Purchase number is unique.
-Purchase item must reference an existing purchase.
-Purchase item must reference an existing product.
+Purchase number must be unique.
+Purchase items must reference existing purchases.
+Purchase items must reference existing products.
 
 Sales
 
-Sale number is unique.
-Sale item must reference an existing sale.
-Sale item must reference an existing product.
+Sale number must be unique.
+Sale items must reference existing sales.
+Sale items must reference existing products.
 Only completed sales affect inventory.
 
 Inventory
@@ -1305,9 +1324,29 @@ Important state-changing operations should be auditable.
 
 ---
 
-36. Indexing Strategy
+38. Database Constraints
 
-Indexes should support common queries and foreign-key lookups.
+Where practical, important rules should be represented as PostgreSQL constraints.
+
+These include:
+
+- primary keys
+- foreign keys
+- unique constraints
+- "NOT NULL"
+- positive quantity checks
+- non-negative price checks
+- valid status checks
+- valid transaction-type checks
+- valid adjustment-type checks
+- non-zero inventory movement checks
+- source relationship consistency
+
+Application-level validation remains necessary, but database constraints provide a second line of defense.
+
+---
+
+39. Indexing Strategy
 
 Important indexes are likely to include:
 
@@ -1355,24 +1394,26 @@ audit_logs.entity_type
 audit_logs.entity_id
 audit_logs.created_at
 
-The final index set should be validated against actual query patterns rather than adding indexes indiscriminately.
+The final index set should be based on actual query patterns.
+
+Indexes should not be added indiscriminately.
 
 ---
 
-37. Inventory Query Performance
+40. Inventory Query Performance
 
-For the initial MVP, current stock can be calculated from the inventory transaction ledger.
+For the MVP, current stock is calculated from the inventory transaction ledger.
 
-For example:
+Conceptually:
 
 SUM(quantity_change)
 GROUP BY product_id
 
-This is acceptable while the system remains relatively small.
+This is acceptable for the expected initial project scale.
 
-If transaction volume becomes large, performance can later be improved using:
+If transaction volume later becomes large, performance may be improved through:
 
-- a derived stock table
+- derived stock tables
 - cached balances
 - materialized views
 - optimized aggregate queries
@@ -1380,42 +1421,40 @@ If transaction volume becomes large, performance can later be improved using:
 
 Any performance optimization must preserve the inventory ledger as the historical source of truth.
 
-A derived stock value must not become a second conflicting source of truth.
-
 ---
 
-38. Transaction Integrity Examples
+41. Transaction Integrity Examples
 
-Receiving stock
+41.1 Receiving stock
 
 BEGIN
 
 Validate purchase
 Validate purchase item
-Validate received quantity
+Validate quantity
 Lock product
-Insert inventory transaction (+quantity)
+Create inventory transaction
 Update received quantity
 Update purchase status
 Create audit log
 
 COMMIT
 
-Completing a sale
+41.2 Completing a sale
 
 BEGIN
 
 Validate sale
 Validate sale items
 Lock affected products
-Check current stock
-Insert negative inventory transactions
+Check stock
+Create negative inventory transactions
 Mark sale completed
 Create audit log
 
 COMMIT
 
-Stock adjustment
+41.3 Stock adjustment
 
 BEGIN
 
@@ -1431,9 +1470,7 @@ COMMIT
 
 ---
 
-39. Text ERD
-
-A simplified entity relationship diagram is:
+42. Text ERD
 
 ┌──────────────┐
 │    users     │
@@ -1456,7 +1493,6 @@ A simplified entity relationship diagram is:
 │  categories  │
 └──────┬───────┘
        │
-       │
        ▼
 ┌──────────────┐
 │   products   │
@@ -1477,13 +1513,11 @@ A simplified entity relationship diagram is:
        │
        └───────────────< purchases
 
-The diagram is conceptual and does not replace the final migration schema.
+This is a conceptual ERD. The actual PostgreSQL migrations define the authoritative schema.
 
 ---
 
-40. Requirements Alignment
-
-The database design supports the major requirements as follows:
+43. Requirements Alignment
 
 Requirement| Database Support
 Authentication| "users"
@@ -1492,44 +1526,49 @@ Products| "products"
 Categories| "categories"
 Suppliers| "suppliers"
 Purchases| "purchases", "purchase_items"
-Stock receiving| "inventory_transactions" + purchase receiving
+Stock receiving| purchase receiving + "inventory_transactions"
 Sales| "sales", "sale_items"
 Stock issues| "sales" with "sale_type = issue"
+Opening stock| "inventory_transactions"
 Stock adjustments| "stock_adjustments"
 Inventory history| "inventory_transactions"
 Current stock| Derived from inventory transactions
-Low-stock detection| Product reorder level + derived current stock
+Low-stock detection| Current stock + reorder level
 Dashboard| Queries across products and transaction tables
 Audit logging| "audit_logs"
 Historical integrity| Append-only inventory ledger
-Negative stock prevention| Transactional validation + locking
+Negative-stock prevention| Transactional validation + locking
 
 ---
 
-41. MVP Scope
+44. MVP Scope
 
-The initial database should support:
+The initial database supports:
 
 Authentication
-Roles
 Users
+Roles
 Products
 Categories
 Suppliers
-Purchases
-Purchase items
-Stock receiving
-Sales
-Sale items
-Stock issues
-Inventory transactions
-Opening balances
-Stock adjustments
-Current stock calculation
-Low-stock detection
-Audit logging
 
-The following are intentionally outside the initial database scope:
+Purchases
+Purchase Items
+Stock Receiving
+
+Sales
+Sale Items
+Stock Issues
+
+Opening Inventory
+Inventory Transactions
+Stock Adjustments
+
+Current Stock
+Low-Stock Detection
+Audit Logging
+
+The following are intentionally outside the MVP:
 
 Multiple warehouses
 Warehouse transfers
@@ -1545,152 +1584,131 @@ Mobile application
 Advanced analytics
 AI features
 
-These can be added later if they create real business value.
+These features may be added later if real requirements justify them.
 
 ---
 
-42. Open Design Decisions
+45. Explicit Non-Goals
 
-The following decisions should be resolved before final database migrations are written.
+The database should not attempt to become a complete ERP or accounting system.
 
-42.1 Quantity precision
+It will not initially model:
 
-Choose between:
+- general ledger accounting
+- accounts receivable
+- accounts payable
+- payroll
+- tax accounting
+- complex customer relationship management
+- warehouse optimization
+- advanced forecasting
+- AI-driven inventory prediction
 
-BIGINT
-
-for whole-unit inventory, or:
-
-NUMERIC
-
-for fractional quantities.
-
-This depends on the intended inventory domain.
-
----
-
-42.2 Currency
-
-Determine whether the MVP supports:
-
-one configured currency
-
-or:
-
-multiple currencies
-
-The first option is considerably simpler.
+The project should demonstrate strong software engineering through a focused, coherent inventory domain.
 
 ---
 
-42.3 User role model
+46. Final Inventory Architecture
 
-Confirm whether users can have:
+The core inventory architecture is:
 
-one role
+                 ┌──────────────────┐
+                 │ Opening Balance  │
+                 └────────┬─────────┘
+                          │
+                          ▼
+┌──────────────┐    ┌──────────────────────┐
+│ Purchase Item│───►│                      │
+└──────────────┘    │                      │
+                    │ inventory_transactions│
+┌──────────────┐    │                      │
+│  Sale Item   │───►│  AUTHORITATIVE LEDGER│
+└──────────────┘    │                      │
+                    │                      │
+┌──────────────┐    │                      │
+│ Stock Adjust │───►│                      │
+└──────────────┘    └──────────┬───────────┘
+                               │
+                               ▼
+                     ┌──────────────────┐
+                     │  Current Stock   │
+                     └────────┬─────────┘
+                              │
+                    ┌─────────┴─────────┐
+                    ▼                   ▼
+              Stock Status         Low Stock
 
-or:
+The fundamental rule is:
 
-multiple roles
-
-The current design supports multiple roles through "user_roles".
-
----
-
-42.4 Sales versus generic issues
-
-Confirm whether:
-
-sale
-
-and:
-
-issue
-
-should remain two types of the same document or become separate business concepts.
-
-The current MVP uses one "sales" table with a "sale_type".
-
----
-
-42.5 Returns and reversals
-
-Returns are currently out of scope.
-
-When introduced, they should have explicit business rules rather than being disguised as generic stock adjustments.
-
----
-
-42.6 Receiving history
-
-The MVP can use purchase items plus inventory transactions for receiving history.
-
-If the system later requires formal receiving documents, introduce dedicated receipt entities rather than overloading purchase records.
-
----
-
-42.7 Multiple warehouses
-
-Multiple warehouses would significantly change the inventory model because stock would need to be calculated per location.
-
-This should not be added until required.
-
----
-
-42.8 Batch and serial tracking
-
-Batch/lot numbers and serial numbers require additional entities and inventory rules.
-
-They are intentionally excluded from the MVP.
-
----
-
-43. Final Architectural Rule
-
-The most important database rule is:
-
-BUSINESS EVENT
+Business Event
       ↓
-INVENTORY MOVEMENT
+Inventory Movement
       ↓
-INVENTORY LEDGER
+Inventory Ledger
       ↓
-CURRENT STOCK
+Current Stock
 
-The system should not work in the opposite direction by manually changing a stock number and attempting to reconstruct history afterward.
+Not:
 
-The inventory ledger must explain the current state.
-
-For every product:
-
-Current Stock = Sum of Valid Inventory Transactions
-
-Therefore:
-
-No unexplained stock.
-No silent stock changes.
-No deletion of inventory history.
-No inventory movement without a business reason.
-
-This principle is the foundation of the inventory database design.
+Manually change stock
+      ↓
+Try to reconstruct history later
 
 ---
 
-44. Implementation Boundary
+47. Final Design Decisions
 
-This document defines the database architecture and rules.
+The following decisions are considered final for the MVP:
 
-It does not yet define:
+Area| Decision
+Database| PostgreSQL
+ORM/data layer| SQLAlchemy
+Migrations| Alembic
+Primary keys| PostgreSQL BIGINT identity
+Timestamps| TIMESTAMPTZ
+Quantity| NUMERIC(18,3)
+Money| NUMERIC(12,2)
+Currency| One configured currency
+User roles| Many-to-many
+Authorization| Application-level role rules
+Inventory source of truth| "inventory_transactions"
+Opening stock| "opening_balance" transaction
+Inventory sources| Explicit foreign keys
+Sales/issues| One "sales" table with "sale_type"
+Purchase receiving| Supports partial receiving
+Negative stock| Normally prohibited
+Concurrency| PostgreSQL transaction + row locking
+Audit| Append-only "audit_logs"
+Historical transactions| Preserved
+Product deletion| Deactivation preferred
+Warehouses| Out of scope
+Batches/serials| Out of scope
+Returns| Out of scope
+Accounting| Out of scope
+Advanced analytics| Out of scope
+
+These decisions are sufficient to begin implementation.
+
+---
+
+48. Implementation Boundary
+
+This document defines the database architecture and business rules.
+
+It does not contain:
 
 - PostgreSQL migration SQL
-- SQLAlchemy models
+- SQLAlchemy model implementation
 - Pydantic schemas
 - FastAPI routes
-- service-layer implementation
 - authentication implementation
+- service-layer code
+- React components
 - Docker configuration
-- frontend implementation
+- deployment configuration
 
-Those belong to subsequent implementation stages.
+Those belong to the implementation stages.
 
-The next database implementation stage should translate this design into PostgreSQL migrations while preserving the relationships, constraints, inventory rules, and transaction model defined here.
+The next stage is to translate this finalized design into the actual PostgreSQL schema using SQLAlchemy models and Alembic migrations.
+
+The database design should not be repeatedly redesigned unless implementation or testing reveals a genuine architectural problem.
