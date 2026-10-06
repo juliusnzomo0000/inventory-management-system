@@ -75,30 +75,70 @@ class InventoryTransaction(Base):
     __table_args__ = (
         CheckConstraint(
             """
-            (
-                purchase_item_id IS NOT NULL
-                AND sale_item_id IS NULL
-                AND stock_adjustment_id IS NULL
-            )
-            OR
-            (
-                purchase_item_id IS NULL
-                AND sale_item_id IS NOT NULL
-                AND stock_adjustment_id IS NULL
-            )
-            OR
-            (
-                purchase_item_id IS NULL
-                AND sale_item_id IS NULL
-                AND stock_adjustment_id IS NOT NULL
-            )
-            OR
-            (
-                purchase_item_id IS NULL
-                AND sale_item_id IS NULL
-                AND stock_adjustment_id IS NULL
+            transaction_type IN (
+                'opening_balance',
+                'purchase_receipt',
+                'sale',
+                'issue',
+                'adjustment_in',
+                'adjustment_out'
             )
             """,
-            name="ck_inventory_transaction_single_source",
+            name="ck_inventory_transaction_type_valid",
+        ),
+        CheckConstraint(
+            "quantity_change <> 0",
+            name="ck_inventory_transaction_quantity_non_zero",
+        ),
+        CheckConstraint(
+            """
+            (
+                transaction_type = 'opening_balance'
+                AND purchase_item_id IS NULL
+                AND sale_item_id IS NULL
+                AND stock_adjustment_id IS NULL
+            )
+            OR
+            (
+                transaction_type = 'purchase_receipt'
+                AND purchase_item_id IS NOT NULL
+                AND sale_item_id IS NULL
+                AND stock_adjustment_id IS NULL
+                AND quantity_change > 0
+            )
+            OR
+            (
+                transaction_type = 'sale'
+                AND sale_item_id IS NOT NULL
+                AND purchase_item_id IS NULL
+                AND stock_adjustment_id IS NULL
+                AND quantity_change < 0
+            )
+            OR
+            (
+                transaction_type = 'issue'
+                AND sale_item_id IS NOT NULL
+                AND purchase_item_id IS NULL
+                AND stock_adjustment_id IS NULL
+                AND quantity_change < 0
+            )
+            OR
+            (
+                transaction_type = 'adjustment_in'
+                AND stock_adjustment_id IS NOT NULL
+                AND purchase_item_id IS NULL
+                AND sale_item_id IS NULL
+                AND quantity_change > 0
+            )
+            OR
+            (
+                transaction_type = 'adjustment_out'
+                AND stock_adjustment_id IS NOT NULL
+                AND purchase_item_id IS NULL
+                AND sale_item_id IS NULL
+                AND quantity_change < 0
+            )
+            """,
+            name="ck_inventory_transaction_source_and_direction",
         ),
     )
