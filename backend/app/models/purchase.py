@@ -10,7 +10,7 @@ from sqlalchemy import (
     Numeric,
     String,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
 
@@ -58,6 +58,8 @@ class Purchase(Base):
         default=0,
         nullable=False,
     )
+
+    items: Mapped[list["PurchaseItem"]] = relationship("PurchaseItem", back_populates="purchase", cascade="all, delete-orphan")
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
