@@ -1,3 +1,4 @@
+from decimal import Decimal
 import pytest
 from uuid import uuid4
 from fastapi.testclient import TestClient
@@ -162,3 +163,101 @@ def test_create_purchase_rejects_duplicate_product_items():
     response = client.post("/purchases", json=payload)
 
     assert response.status_code == 422
+
+
+def test_purchase_supports_partial_and_full_receiving():
+    supplier_id = create_supplier()
+    product_id = create_product()
+    response = client.post(
+        "/purchases",
+        json=purchase_payload(supplier_id, product_id),
+    )
+    assert response.status_code == 201
+    purchase = response.json()
+    purchase_id = purchase["id"]
+    item_id = purchase["items"][0]["id"]
+
+    partial = client.post(
+        f"/purchases/{purchase_id}/receive",
+        json={
+            "items": [
+                {"purchase_item_id": item_id, "quantity": "1.000"}
+            ]
+        },
+    )
+    assert partial.status_code == 200
+    assert partial.json()["status"] == "partially_received"
+    assert partial.json()["items"][0]["received_quantity"] == "1.000"
+
+    final = client.post(
+        f"/purchases/{purchase_id}/receive",
+        json={
+            "items": [
+                {"purchase_item_id": item_id, "quantity": "1.000"}
+            ]
+        },
+    )
+    assert final.status_code == 200
+    assert final.json()["status"] == "received"
+    assert final.json()["items"][0]["received_quantity"] == "2.000"
+
+
+def test_purchase_receiving_rejects_quantity_above_ordered_amount():
+    supplier_id = create_supplier()
+    product_id = create_product()
+    response = client.post(
+        "/purchases",
+        json=purchase_payload(supplier_id, product_id),
+    )
+    assert response.status_code == 201
+    purchase = response.json()
+
+    receipt = client.post(
+        f"/purchases/{purchase['id']}/receive",
+        json={
+            "items": [
+                {
+                    "purchase_item_id": purchase["items"][0]["id"],
+                    "quantity": "3.000",
+                }
+            ]
+        },
+    )
+    assert receipt.status_code == 422
+
+    unchanged = client.get(f"/purchases/{purchase['id']}")
+    assert unchanged.status_code == 200
+    assert unchanged.json()["status"] == "draft"
+    assert unchanged.json()["items"][0]["received_quantity"] == "0.000"
+
+
+def test_purchase_receipt_creates_inventory_ledger_entry():
+    supplier_id = create_supplier()
+    product_id = create_product()
+    response = client.post(
+        "/purchases",
+        json=purchase_payload(supplier_id, product_id),
+    )
+    assert response.status_code == 201
+    purchase = response.json()
+    item_id = purchase["items"][0]["id"]
+
+    receipt = client.post(
+        f"/purchases/{purchase['id']}/receive",
+        json={
+            "items": [
+                {"purchase_item_id": item_id, "quantity": "1.500"}
+            ]
+        },
+    )
+    assert receipt.status_code == 200
+
+    with TestingSessionLocal() as db:
+        transaction = db.scalar(
+            select(InventoryTransaction).where(
+                InventoryTransaction.purchase_item_id == item_id
+            )
+        )
+        assert transaction is not None
+        assert transaction.transaction_type == "purchase_receipt"
+        assert transaction.quantity_change == Decimal("1.500")

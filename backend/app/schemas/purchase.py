@@ -47,3 +47,12 @@ class PurchaseResponse(BaseModel):
     notes: str | None
     total_amount: Decimal
     items: list[PurchaseItemResponse]
+
+
+class PurchaseReceiveItem(BaseModel):
+    purchase_item_id: int = Field(gt=0)
+    quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=3)
+
+
+class PurchaseReceive(BaseModel):
+    items: list[PurchaseReceiveItem] = Field(min_length=1)
