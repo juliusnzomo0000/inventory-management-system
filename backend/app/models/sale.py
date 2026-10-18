@@ -9,7 +9,7 @@ from sqlalchemy import (
     Numeric,
     String,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
 
@@ -68,6 +68,10 @@ class Sale(Base):
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc),
         nullable=False,
+    )
+
+    items: Mapped[list["SaleItem"]] = relationship(
+        "SaleItem", back_populates="sale", cascade="all, delete-orphan"
     )
 
     __table_args__ = (

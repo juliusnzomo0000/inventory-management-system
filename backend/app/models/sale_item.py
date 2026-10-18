@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, Numeric
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
 
@@ -37,6 +37,8 @@ class SaleItem(Base):
         Numeric(12, 2),
         nullable=False,
     )
+
+    sale: Mapped["Sale"] = relationship("Sale", back_populates="items")
 
     __table_args__ = (
         CheckConstraint(
