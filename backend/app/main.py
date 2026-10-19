@@ -5,6 +5,7 @@ from app.routers.products import router as products_router
 from app.routers.suppliers import router as suppliers_router
 from app.routers.purchases import router as purchases_router
 from app.routers.sales import router as sales_router
+from app.routers.stock_adjustments import router as stock_adjustments_router
 
 app = FastAPI(
     title="Inventory Management System",
@@ -17,6 +18,7 @@ app.include_router(products_router)
 app.include_router(suppliers_router)
 app.include_router(purchases_router)
 app.include_router(sales_router)
+app.include_router(stock_adjustments_router)
 
 
 @app.get("/health")
