@@ -9,6 +9,9 @@ dependencies = [
     "sqlalchemy",
     "psycopg[binary]",
     "alembic",
+    "pwdlib[argon2]",
+    "PyJWT",
+    "email-validator",
 ]
 
 [project.optional-dependencies]
