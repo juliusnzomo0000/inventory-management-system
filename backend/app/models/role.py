@@ -1,5 +1,6 @@
+
 from sqlalchemy import BigInteger, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
 
@@ -21,4 +22,9 @@ class Role(Base):
     description: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
+    )
+
+    users: Mapped[list["User"]] = relationship(
+        secondary="user_roles",
+        back_populates="roles",
     )
