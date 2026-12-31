@@ -171,3 +171,16 @@ def authorize_existing_route_tests():
     yield
     app.dependency_overrides.pop(get_current_user, None)
 
+def test_staff_can_create_and_complete_sales():
+    product_id = create_product("5.000")
+    staff_user = SimpleNamespace(roles=[SimpleNamespace(name="staff")])
+    app.dependency_overrides[get_current_user] = lambda: staff_user
+
+    created = create_sale(product_id, "2.000")
+    assert created.status_code == 201, created.text
+
+    completed = client.post(f"/sales/{created.json()['id']}/complete")
+    assert completed.status_code == 200, completed.text
+    assert completed.json()["status"] == "completed"
+    assert get_stock(product_id) == Decimal("3.000")
+
