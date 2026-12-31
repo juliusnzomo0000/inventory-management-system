@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import require_roles
 from app.db.database import get_db
 from app.models.inventory_transaction import InventoryTransaction
 from app.models.product import Product
@@ -36,13 +37,21 @@ def stock_query():
     )
 
 
-@router.get("/stock-on-hand", response_model=list[StockOnHandResponse])
+@router.get(
+    "/stock-on-hand",
+    response_model=list[StockOnHandResponse],
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def get_stock_on_hand(db: Session = Depends(get_db)):
     statement = stock_query().order_by(Product.name)
     return db.execute(statement).mappings().all()
 
 
-@router.get("/low-stock", response_model=list[StockOnHandResponse])
+@router.get(
+    "/low-stock",
+    response_model=list[StockOnHandResponse],
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def get_low_stock(db: Session = Depends(get_db)):
     statement = (
         stock_query()
@@ -60,7 +69,11 @@ def get_low_stock(db: Session = Depends(get_db)):
     return db.execute(statement).mappings().all()
 
 
-@router.get("/stock-value", response_model=list[StockValueResponse])
+@router.get(
+    "/stock-value",
+    response_model=list[StockValueResponse],
+    dependencies=[Depends(require_roles("admin", "manager"))],
+)
 def get_stock_value(db: Session = Depends(get_db)):
     statement = stock_query().add_columns(
         Product.cost_price.label("cost_price"),
