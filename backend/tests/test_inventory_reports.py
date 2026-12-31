@@ -1,4 +1,5 @@
 from decimal import Decimal
+import os
 from uuid import uuid4
 
 import pytest
@@ -11,8 +12,9 @@ from app.main import app
 from app.models.inventory_transaction import InventoryTransaction
 from app.models.product import Product
 
-TEST_DATABASE_URL = (
-    "postgresql+psycopg://postgres:postgres@localhost:5432/inventory_test_db"
+TEST_DATABASE_URL = os.getenv(
+    "TEST_DATABASE_URL",
+    "postgresql+psycopg://postgres:postgres@localhost:5432/inventory_test_db",
 )
 engine = create_engine(TEST_DATABASE_URL)
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False)
