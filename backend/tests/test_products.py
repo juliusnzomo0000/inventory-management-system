@@ -1,10 +1,12 @@
 import os
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.core.dependencies import get_current_user
 from app.db.database import get_db
 from app.main import app
 from app.models.category import Category
@@ -178,3 +180,11 @@ def test_update_product_with_duplicate_sku_is_rejected():
     )
 
     assert response.status_code == 409
+
+@pytest.fixture(autouse=True)
+def authorize_existing_route_tests():
+    admin_user = SimpleNamespace(roles=[SimpleNamespace(name="admin")])
+    app.dependency_overrides[get_current_user] = lambda: admin_user
+    yield
+    app.dependency_overrides.pop(get_current_user, None)
+
