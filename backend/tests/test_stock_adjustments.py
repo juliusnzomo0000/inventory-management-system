@@ -201,3 +201,21 @@ def authorize_existing_route_tests():
     yield
     app.dependency_overrides.pop(get_current_user, None)
 
+def test_staff_cannot_create_stock_adjustments(setup_records):
+    product_id, user_id = setup_records
+    staff_user = SimpleNamespace(roles=[SimpleNamespace(name="staff")])
+    app.dependency_overrides[get_current_user] = lambda: staff_user
+
+    response = client.post(
+        "/stock-adjustments",
+        json={
+            "product_id": product_id,
+            "quantity": "1.000",
+            "direction": "in",
+            "reason": "Restricted staff adjustment",
+            "created_by": user_id,
+        },
+    )
+
+    assert response.status_code == 403
+
