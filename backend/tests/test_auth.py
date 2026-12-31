@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, delete, select
@@ -9,6 +10,7 @@ from app.db.database import get_db
 from app.main import app
 from app.models.role import Role
 from app.models.user import User
+from app.core.security import decode_access_token
 
 TEST_DATABASE_URL = (
     "postgresql+psycopg://postgres:postgres@localhost:5432/inventory_test_db"
@@ -89,6 +91,65 @@ def test_register_cannot_assign_privileged_role(credentials):
         )
         assert user is not None
         assert [role.name for role in user.roles] == ["staff"]
+
+
+def test_register_rejects_whitespace_only_password(credentials):
+    response = client.post(
+        "/auth/register",
+        json={**credentials, "password": " " * 20},
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("missing_claim", ["sub", "iat", "exp"])
+def test_decode_access_token_rejects_missing_required_claims(
+    missing_claim, monkeypatch
+):
+    from app.core.config import settings
+
+    monkeypatch.setattr(
+        settings, "JWT_SECRET_KEY", "test-only-secret-key-at-least-32-chars"
+    )
+    claims = {
+        "sub": "123",
+        "iat": 1_893_456_000,
+        "exp": 1_893_456_300,
+    }
+    del claims[missing_claim]
+    token = jwt.encode(
+        claims,
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+
+    with pytest.raises(Exception) as exc_info:
+        decode_access_token(token)
+
+    assert getattr(exc_info.value, "status_code", None) == 401
+
+
+@pytest.mark.parametrize("subject", ["", "0", "-1", "abc", "1 2", 123])
+def test_decode_access_token_rejects_invalid_subject(subject, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(
+        settings, "JWT_SECRET_KEY", "test-only-secret-key-at-least-32-chars"
+    )
+    token = jwt.encode(
+        {
+            "sub": subject,
+            "iat": 1_893_456_000,
+            "exp": 1_893_456_300,
+        },
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+
+    with pytest.raises(Exception) as exc_info:
+        decode_access_token(token)
+
+    assert getattr(exc_info.value, "status_code", None) == 401
 
 
 def test_register_rejects_duplicate_username(credentials):
