@@ -275,3 +275,16 @@ def authorize_existing_route_tests():
     yield
     app.dependency_overrides.pop(get_current_user, None)
 
+def test_staff_cannot_create_purchases():
+    supplier_id = create_supplier()
+    product_id = create_product()
+    staff_user = SimpleNamespace(roles=[SimpleNamespace(name="staff")])
+    app.dependency_overrides[get_current_user] = lambda: staff_user
+
+    response = client.post(
+        "/purchases",
+        json=purchase_payload(supplier_id, product_id),
+    )
+
+    assert response.status_code == 403
+
