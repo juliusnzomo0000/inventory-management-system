@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.dependencies import require_roles
 from app.db.database import get_db
 from app.models.inventory_transaction import InventoryTransaction
 from app.models.product import Product
@@ -15,7 +16,12 @@ from app.schemas.sale import SaleCreate, SaleResponse
 router = APIRouter(prefix="/sales", tags=["Sales"])
 
 
-@router.post("", response_model=SaleResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=SaleResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def create_sale(sale_data: SaleCreate, db: Session = Depends(get_db)):
     product_ids = [item.product_id for item in sale_data.items]
 
@@ -78,7 +84,11 @@ def create_sale(sale_data: SaleCreate, db: Session = Depends(get_db)):
     )
 
 
-@router.get("", response_model=list[SaleResponse])
+@router.get(
+    "",
+    response_model=list[SaleResponse],
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def list_sales(db: Session = Depends(get_db)):
     statement = (
         select(Sale)
@@ -88,7 +98,11 @@ def list_sales(db: Session = Depends(get_db)):
     return list(db.scalars(statement).all())
 
 
-@router.get("/{sale_id}", response_model=SaleResponse)
+@router.get(
+    "/{sale_id}",
+    response_model=SaleResponse,
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def get_sale(sale_id: int, db: Session = Depends(get_db)):
     sale = db.scalar(
         select(Sale)
@@ -106,7 +120,11 @@ def get_sale(sale_id: int, db: Session = Depends(get_db)):
 
 
 
-@router.post("/{sale_id}/complete", response_model=SaleResponse)
+@router.post(
+    "/{sale_id}/complete",
+    response_model=SaleResponse,
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def complete_sale(sale_id: int, db: Session = Depends(get_db)):
     sale = db.scalar(
         select(Sale).where(Sale.id == sale_id).with_for_update()
