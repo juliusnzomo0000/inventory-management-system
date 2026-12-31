@@ -1,3 +1,4 @@
+import os
 from uuid import uuid4
 
 import jwt
@@ -12,8 +13,9 @@ from app.models.role import Role
 from app.models.user import User
 from app.core.security import decode_access_token
 
-TEST_DATABASE_URL = (
-    "postgresql+psycopg://postgres:postgres@localhost:5432/inventory_test_db"
+TEST_DATABASE_URL = os.getenv(
+    "TEST_DATABASE_URL",
+    "postgresql+psycopg://postgres:postgres@localhost:5432/inventory_test_db",
 )
 engine = create_engine(TEST_DATABASE_URL)
 TestingSessionLocal = sessionmaker(bind=engine, autoflush=False)
