@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import require_roles
 from app.db.database import get_db
 from app.models.category import Category
 from app.schemas.category import CategoryCreate, CategoryResponse
@@ -14,6 +15,7 @@ router = APIRouter(prefix="/categories", tags=["Categories"])
     "",
     response_model=CategoryResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("admin", "manager"))],
 )
 def create_category(
     category_data: CategoryCreate,
@@ -57,7 +59,11 @@ def create_category(
     return category
 
 
-@router.get("", response_model=list[CategoryResponse])
+@router.get(
+    "",
+    response_model=list[CategoryResponse],
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def list_categories(db: Session = Depends(get_db)):
     statement = (
         select(Category)
