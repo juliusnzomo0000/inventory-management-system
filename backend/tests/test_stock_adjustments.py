@@ -69,7 +69,11 @@ def setup_records():
     )
     db.commit()
 
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=user.id, roles=[SimpleNamespace(name="admin")]
+    )
     yield product.id, user.id
+    app.dependency_overrides.pop(get_current_user, None)
 
     db.execute(
         delete(InventoryTransaction).where(
@@ -97,10 +101,6 @@ def get_stock(product_id):
 
 def test_incoming_adjustment_increases_stock(setup_records):
     product_id, user_id = setup_records
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
-        id=user_id, roles=[SimpleNamespace(name="admin")]
-    )
-
     response = client.post(
         "/stock-adjustments",
         json={
@@ -136,7 +136,6 @@ def test_outgoing_adjustment_decreases_stock(setup_records):
             "quantity": "3.000",
             "direction": "out",
             "reason": "Damaged stock",
-            "created_by": user_id,
         },
     )
 
