@@ -19,7 +19,9 @@ def verify_password(password: str, hashed_password: str) -> bool:
 
 def create_access_token(subject: str) -> str:
     if not settings.JWT_SECRET_KEY or len(settings.JWT_SECRET_KEY) < 32:
-        raise RuntimeError("JWT_SECRET_KEY must be set to a random secret of at least 32 characters")
+        raise RuntimeError(
+            "JWT_SECRET_KEY must be set to a random secret of at least 32 characters"
+        )
 
     now = datetime.now(timezone.utc)
     expires = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -42,6 +44,7 @@ def decode_access_token(token: str) -> dict:
             token,
             settings.JWT_SECRET_KEY,
             algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["sub", "iat", "exp"]},
         )
     except jwt.InvalidTokenError as exc:
         raise HTTPException(
@@ -50,7 +53,12 @@ def decode_access_token(token: str) -> dict:
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
-    if not payload.get("sub"):
+    subject = payload.get("sub")
+    if (
+        not isinstance(subject, str)
+        or not subject.isdecimal()
+        or int(subject) <= 0
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid access token",
