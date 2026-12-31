@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.dependencies import require_roles
 from app.db.database import get_db
 from app.models.inventory_transaction import InventoryTransaction
 from app.models.product import Product
@@ -24,6 +25,7 @@ router = APIRouter(prefix="/purchases", tags=["Purchases"])
     "",
     response_model=PurchaseResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("admin", "manager"))],
 )
 def create_purchase(
     purchase_data: PurchaseCreate,
@@ -98,7 +100,11 @@ def create_purchase(
     )
 
 
-@router.get("", response_model=list[PurchaseResponse])
+@router.get(
+    "",
+    response_model=list[PurchaseResponse],
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def list_purchases(db: Session = Depends(get_db)):
     statement = (
         select(Purchase)
@@ -108,7 +114,11 @@ def list_purchases(db: Session = Depends(get_db)):
     return list(db.scalars(statement).all())
 
 
-@router.get("/{purchase_id}", response_model=PurchaseResponse)
+@router.get(
+    "/{purchase_id}",
+    response_model=PurchaseResponse,
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def get_purchase(
     purchase_id: int,
     db: Session = Depends(get_db),
@@ -128,7 +138,11 @@ def get_purchase(
     return purchase
 
 
-@router.post("/{purchase_id}/receive", response_model=PurchaseResponse)
+@router.post(
+    "/{purchase_id}/receive",
+    response_model=PurchaseResponse,
+    dependencies=[Depends(require_roles("admin", "manager"))],
+)
 def receive_purchase(
     purchase_id: int,
     receipt_data: PurchaseReceive,
