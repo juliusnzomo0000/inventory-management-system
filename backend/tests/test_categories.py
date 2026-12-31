@@ -1,10 +1,12 @@
 import os
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app.core.dependencies import get_current_user
 from app.db.database import get_db
 from app.main import app
 
@@ -81,3 +83,11 @@ def test_blank_category_name_is_rejected():
     response = client.post("/categories", json={"name": "   "})
 
     assert response.status_code == 422
+
+@pytest.fixture(autouse=True)
+def authorize_existing_route_tests():
+    admin_user = SimpleNamespace(roles=[SimpleNamespace(name="admin")])
+    app.dependency_overrides[get_current_user] = lambda: admin_user
+    yield
+    app.dependency_overrides.pop(get_current_user, None)
+
