@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import require_roles
 from app.db.database import get_db
 from app.models.inventory_transaction import InventoryTransaction
 from app.models.product import Product
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/stock-adjustments", tags=["Stock Adjustments"])
     "",
     response_model=StockAdjustmentResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("admin", "manager"))],
 )
 def create_stock_adjustment(
     adjustment_data: StockAdjustmentCreate,
