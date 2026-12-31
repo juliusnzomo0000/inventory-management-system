@@ -2,11 +2,12 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, delete
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import sessionmaker
 
 from app.db.database import get_db
 from app.main import app
+from app.models.role import Role
 from app.models.user import User
 
 TEST_DATABASE_URL = (
@@ -34,6 +35,19 @@ def credentials():
     username = f"auth_{token}"
     email = f"{token}@example.com"
     password = "SafeTestPassword123!"
+
+    # Registration requires the built-in staff role in the test database.
+    with TestingSessionLocal() as db:
+        staff_role = db.scalar(select(Role).where(Role.name == "staff"))
+        if staff_role is None:
+            db.add(
+                Role(
+                    name="staff",
+                    description="Restricted day-to-day operational access.",
+                )
+            )
+            db.commit()
+
     yield {"username": username, "email": email, "password": password}
 
     with TestingSessionLocal() as db:
@@ -41,7 +55,9 @@ def credentials():
         db.commit()
 
 
-def test_register_creates_user_without_exposing_password_hash(credentials):
+def test_register_creates_user_with_staff_role_without_exposing_password_hash(
+    credentials,
+):
     response = client.post("/auth/register", json=credentials)
 
     assert response.status_code == 201, response.text
@@ -51,8 +67,28 @@ def test_register_creates_user_without_exposing_password_hash(credentials):
     assert "password_hash" not in data
 
     with TestingSessionLocal() as db:
-        user = db.query(User).filter_by(username=credentials["username"]).one()
+        user = db.scalar(
+            select(User).where(User.username == credentials["username"])
+        )
+        assert user is not None
         assert user.password_hash != credentials["password"]
+        assert [role.name for role in user.roles] == ["staff"]
+
+
+def test_register_cannot_assign_privileged_role(credentials):
+    response = client.post(
+        "/auth/register",
+        json={**credentials, "roles": ["admin", "manager"]},
+    )
+
+    assert response.status_code == 201, response.text
+
+    with TestingSessionLocal() as db:
+        user = db.scalar(
+            select(User).where(User.username == credentials["username"])
+        )
+        assert user is not None
+        assert [role.name for role in user.roles] == ["staff"]
 
 
 def test_register_rejects_duplicate_username(credentials):
