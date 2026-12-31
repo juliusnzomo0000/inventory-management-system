@@ -1,11 +1,13 @@
 from decimal import Decimal
 import os
+from types import SimpleNamespace
 import pytest
 from uuid import uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
+from app.core.dependencies import get_current_user
 from app.db.database import get_db
 from app.main import app
 from app.models.inventory_transaction import InventoryTransaction
@@ -265,3 +267,11 @@ def test_purchase_receipt_creates_inventory_ledger_entry():
         assert transaction is not None
         assert transaction.transaction_type == "purchase_receipt"
         assert transaction.quantity_change == Decimal("1.500")
+
+@pytest.fixture(autouse=True)
+def authorize_existing_route_tests():
+    admin_user = SimpleNamespace(id=1, roles=[SimpleNamespace(name="admin")])
+    app.dependency_overrides[get_current_user] = lambda: admin_user
+    yield
+    app.dependency_overrides.pop(get_current_user, None)
+
