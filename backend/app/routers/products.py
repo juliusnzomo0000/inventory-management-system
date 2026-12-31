@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import require_roles
 from app.db.database import get_db
 from app.models.category import Category
 from app.models.product import Product
@@ -31,6 +32,7 @@ def validate_category(db: Session, category_id: int | None):
     "",
     response_model=ProductResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("admin", "manager"))],
 )
 def create_product(
     product_data: ProductCreate,
@@ -75,7 +77,11 @@ def create_product(
     return product
 
 
-@router.get("", response_model=list[ProductResponse])
+@router.get(
+    "",
+    response_model=list[ProductResponse],
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def list_products(db: Session = Depends(get_db)):
     statement = (
         select(Product)
@@ -85,7 +91,11 @@ def list_products(db: Session = Depends(get_db)):
     return list(db.scalars(statement).all())
 
 
-@router.get("/{product_id}", response_model=ProductResponse)
+@router.get(
+    "/{product_id}",
+    response_model=ProductResponse,
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def get_product(
     product_id: int,
     db: Session = Depends(get_db),
@@ -101,7 +111,11 @@ def get_product(
     return product
 
 
-@router.put("/{product_id}", response_model=ProductResponse)
+@router.put(
+    "/{product_id}",
+    response_model=ProductResponse,
+    dependencies=[Depends(require_roles("admin", "manager"))],
+)
 def update_product(
     product_id: int,
     product_data: ProductUpdate,
