@@ -19,6 +19,13 @@ class RegisterRequest(BaseModel):
     def normalize_email(cls, value: EmailStr) -> str:
         return str(value).strip().lower()
 
+    @field_validator("password")
+    @classmethod
+    def reject_whitespace_only_password(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Password cannot contain only whitespace")
+        return value
+
 
 class LoginRequest(BaseModel):
     username: str = Field(min_length=1, max_length=100)
