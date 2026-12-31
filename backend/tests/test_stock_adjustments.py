@@ -97,6 +97,9 @@ def get_stock(product_id):
 
 def test_incoming_adjustment_increases_stock(setup_records):
     product_id, user_id = setup_records
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=user_id, roles=[SimpleNamespace(name="admin")]
+    )
 
     response = client.post(
         "/stock-adjustments",
@@ -105,7 +108,6 @@ def test_incoming_adjustment_increases_stock(setup_records):
             "quantity": "2.000",
             "direction": "in",
             "reason": "Found extra stock",
-            "created_by": user_id,
         },
     )
 
@@ -177,7 +179,7 @@ def test_outgoing_adjustment_cannot_exceed_stock(setup_records):
         ) == 0
 
 
-def test_adjustment_rejects_nonexistent_user(setup_records):
+def test_adjustment_rejects_client_supplied_creator(setup_records):
     product_id, _ = setup_records
 
     response = client.post(
@@ -194,12 +196,6 @@ def test_adjustment_rejects_nonexistent_user(setup_records):
     assert response.status_code == 422
     assert Decimal(str(get_stock(product_id))) == Decimal("10.000")
 
-@pytest.fixture(autouse=True)
-def authorize_existing_route_tests():
-    admin_user = SimpleNamespace(id=1, roles=[SimpleNamespace(name="admin")])
-    app.dependency_overrides[get_current_user] = lambda: admin_user
-    yield
-    app.dependency_overrides.pop(get_current_user, None)
 
 def test_staff_cannot_create_stock_adjustments(setup_records):
     product_id, user_id = setup_records
