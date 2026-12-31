@@ -113,6 +113,7 @@ def test_incoming_adjustment_increases_stock(setup_records):
 
     assert response.status_code == 201, response.text
     assert response.json()["direction"] == "in"
+    assert response.json()["created_by"] == user_id
     assert Decimal(str(get_stock(product_id))) == Decimal("12.000")
 
     with TestingSessionLocal() as db:
