@@ -3,6 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import require_roles
 from app.db.database import get_db
 from app.models.supplier import Supplier
 from app.schemas.supplier import (
@@ -18,6 +19,7 @@ router = APIRouter(prefix="/suppliers", tags=["Suppliers"])
     "",
     response_model=SupplierResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("admin", "manager"))],
 )
 def create_supplier(
     supplier_data: SupplierCreate,
@@ -46,7 +48,11 @@ def create_supplier(
     return supplier
 
 
-@router.get("", response_model=list[SupplierResponse])
+@router.get(
+    "",
+    response_model=list[SupplierResponse],
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def list_suppliers(db: Session = Depends(get_db)):
     statement = (
         select(Supplier)
@@ -56,7 +62,11 @@ def list_suppliers(db: Session = Depends(get_db)):
     return list(db.scalars(statement).all())
 
 
-@router.get("/{supplier_id}", response_model=SupplierResponse)
+@router.get(
+    "/{supplier_id}",
+    response_model=SupplierResponse,
+    dependencies=[Depends(require_roles("admin", "manager", "staff"))],
+)
 def get_supplier(
     supplier_id: int,
     db: Session = Depends(get_db),
@@ -72,7 +82,11 @@ def get_supplier(
     return supplier
 
 
-@router.put("/{supplier_id}", response_model=SupplierResponse)
+@router.put(
+    "/{supplier_id}",
+    response_model=SupplierResponse,
+    dependencies=[Depends(require_roles("admin", "manager"))],
+)
 def update_supplier(
     supplier_id: int,
     supplier_data: SupplierUpdate,
