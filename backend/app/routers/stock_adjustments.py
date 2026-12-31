@@ -23,10 +23,11 @@ router = APIRouter(prefix="/stock-adjustments", tags=["Stock Adjustments"])
     "",
     response_model=StockAdjustmentResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_roles("admin", "manager"))],
 )
+
 def create_stock_adjustment(
     adjustment_data: StockAdjustmentCreate,
+    current_user: User = Depends(require_roles("admin", "manager")),
     db: Session = Depends(get_db),
 ):
     product = db.scalar(
@@ -41,12 +42,6 @@ def create_stock_adjustment(
             detail="Active product not found.",
         )
 
-    user = db.get(User, adjustment_data.created_by)
-    if user is None or not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="An existing active user is required.",
-        )
 
     current_stock = db.scalar(
         select(func.coalesce(func.sum(InventoryTransaction.quantity_change), 0))
@@ -66,7 +61,7 @@ def create_stock_adjustment(
         quantity=quantity,
         direction=adjustment_data.direction,
         reason=adjustment_data.reason,
-        created_by=user.id,
+        created_by=current_user.id,
     )
     db.add(adjustment)
 
