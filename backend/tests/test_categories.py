@@ -91,3 +91,22 @@ def authorize_existing_route_tests():
     yield
     app.dependency_overrides.pop(get_current_user, None)
 
+def test_list_categories_requires_authentication():
+    app.dependency_overrides.pop(get_current_user, None)
+
+    response = client.get("/categories")
+
+    assert response.status_code == 401
+
+
+def test_staff_cannot_create_categories():
+    staff_user = SimpleNamespace(roles=[SimpleNamespace(name="staff")])
+    app.dependency_overrides[get_current_user] = lambda: staff_user
+
+    response = client.post(
+        "/categories",
+        json={"name": "Restricted Category"},
+    )
+
+    assert response.status_code == 403
+
