@@ -12,6 +12,7 @@ from app.core.security import (
     verify_password,
 )
 from app.db.database import get_db
+from app.models.role import Role
 from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
@@ -68,11 +69,19 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
             detail="Username or email is already registered",
         )
 
+    staff_role = db.scalar(select(Role).where(Role.name == "staff"))
+    if staff_role is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Default staff role is not configured",
+        )
+
     user = User(
         username=payload.username,
         email=str(payload.email),
         password_hash=hash_password(payload.password),
         is_active=True,
+        roles=[staff_role],
     )
     db.add(user)
     try:
