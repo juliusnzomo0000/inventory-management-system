@@ -234,3 +234,39 @@ def test_me_returns_authenticated_user(credentials, monkeypatch):
 
     assert response.status_code == 200, response.text
     assert response.json()["username"] == credentials["username"]
+
+def test_require_roles_allows_a_user_with_an_allowed_role():
+    from types import SimpleNamespace
+
+    from app.core.dependencies import require_roles
+
+    user = SimpleNamespace(roles=[SimpleNamespace(name="manager")])
+    checker = require_roles("admin", "manager")
+
+    assert checker(current_user=user) is user
+
+
+def test_require_roles_rejects_a_user_without_an_allowed_role():
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from app.core.dependencies import require_roles
+
+    user = SimpleNamespace(roles=[SimpleNamespace(name="staff")])
+    checker = require_roles("admin", "manager")
+
+    with pytest.raises(HTTPException) as exc_info:
+        checker(current_user=user)
+
+    assert exc_info.value.status_code == 403
+    assert exc_info.value.detail == "Insufficient permissions"
+
+
+@pytest.mark.parametrize("roles", [(), ("owner",), ("admin", "unknown")])
+def test_require_roles_rejects_empty_or_unknown_role_names(roles):
+    from app.core.dependencies import require_roles
+
+    with pytest.raises(ValueError):
+        require_roles(*roles)
+
