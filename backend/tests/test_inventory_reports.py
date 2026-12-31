@@ -140,3 +140,21 @@ def authorize_existing_route_tests():
     yield
     app.dependency_overrides.pop(get_current_user, None)
 
+def test_staff_can_read_stock_but_not_stock_value(report_products):
+    staff_user = SimpleNamespace(roles=[SimpleNamespace(name="staff")])
+    app.dependency_overrides[get_current_user] = lambda: staff_user
+
+    stock_response = client.get("/inventory/stock-on-hand")
+    value_response = client.get("/inventory/stock-value")
+
+    assert stock_response.status_code == 200, stock_response.text
+    assert value_response.status_code == 403
+
+
+def test_inventory_reports_require_authentication():
+    app.dependency_overrides.pop(get_current_user, None)
+
+    response = client.get("/inventory/stock-on-hand")
+
+    assert response.status_code == 401
+
